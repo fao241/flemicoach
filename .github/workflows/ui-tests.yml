@@ -1,0 +1,14 @@
+name: UI regression tests
+on:
+  push:
+    branches: [test-ui-ux]
+jobs:
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check --input-type=module < app.js
+      - run: node --test tests/ui-structure.test.mjs
