@@ -64,6 +64,12 @@ qsa('.auth-tab').forEach(btn => btn.addEventListener('click', () => {
   setStatus($('authFeedback'), '');
 }));
 
+// Landing links reuse the existing authentication tabs.
+qsa('[data-landing-auth]').forEach(link => link.addEventListener('click', () => {
+  const tab = document.querySelector('.auth-tab[data-auth-tab="' + link.dataset.landingAuth + '"]');
+  tab?.click();
+}));
+
 $('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   setStatus($('authFeedback'),'Connexion…');
