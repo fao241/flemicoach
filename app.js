@@ -279,8 +279,27 @@ function extractRuleRows(container){return qsa('.training-rule',container).map(r
 $('addTrainingRule').addEventListener('click',()=>addRuleRow($('trainingRules'),{},true));
 
 // ---------- Navigation ----------
-qsa('.tab').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
-function showView(id){qsa('.view').forEach(v=>v.classList.toggle('active-view',v.id===id));qsa('.tab').forEach(t=>t.classList.toggle('active',t.dataset.view===id));}
+qsa('.tab[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
+const mobileMenu = $('mobileMenu');
+$('mobileMore').addEventListener('click',()=>mobileMenu.showModal());
+$('closeMobileMenu').addEventListener('click',()=>mobileMenu.close());
+qsa('[data-menu-view]').forEach(btn=>btn.addEventListener('click',()=>{
+  mobileMenu.close();
+  document.querySelector('.tab[data-view="'+btn.dataset.menuView+'"]')?.click();
+}));
+qsa('[data-menu-action]').forEach(btn=>btn.addEventListener('click',()=>{
+  mobileMenu.close();
+  $(btn.dataset.menuAction)?.click();
+}));
+function showView(id){
+  qsa('.view').forEach(v=>v.classList.toggle('active-view',v.id===id));
+  qsa('.tab[data-view]').forEach(t=>{
+    const active=t.dataset.view===id;
+    t.classList.toggle('active',active);
+    if(active)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');
+  });
+  $('mobileMore').classList.toggle('active',['composition','import','settings'].includes(id));
+}
 $('openSettings').addEventListener('click',()=>showView('settings'));$('closeSettings').addEventListener('click',()=>showView('dashboard'));
 qsa('.filter').forEach(btn=>btn.addEventListener('click',()=>{calendarFilter=btn.dataset.filter;qsa('.filter').forEach(b=>b.classList.toggle('active',b===btn));renderCalendar();}));
 
