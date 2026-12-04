@@ -257,6 +257,7 @@ qsa('.dashboard-stat').forEach(button=>button.addEventListener('click',()=>{
   for(const player of group){const li=document.createElement('li');li.textContent=player.name;list.appendChild(li);}
   panel.appendChild(list);
 }));
+document.addEventListener('flemicoach:callups-changed',()=>{if(currentTeam)renderDashboard();});
 async function renderDashboard() {
   const version=++dashboardRenderVersion;
   dashboardResponseGroups={PRESENT:[],ABSENT:[],NO_REPLY:[]};
