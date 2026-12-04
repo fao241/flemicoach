@@ -126,9 +126,10 @@ async function saveCallups(){
   if(delError){f.textContent=delError.message;return;}
   if(ids.length){
     const {error}=await supabase.from('match_callups').insert(ids.map(player_id=>({event_id:selectedMatch.id,player_id})));
-    if(error){f.textContent=error.message;return;}
+    if(error){f.textContent=error.message;document.dispatchEvent(new Event('flemicoach:callups-changed'));return;}
   }
   f.textContent=`${ids.length} joueur(s) convoqué(s). Tu peux maintenant partager la convocation.`;
+  document.dispatchEvent(new Event('flemicoach:callups-changed'));
   await renderMatchActions();
 }
 
