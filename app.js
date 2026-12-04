@@ -232,23 +232,65 @@ function renderHeader() {
 }
 $('teamSelect').addEventListener('change', async () => { currentTeam=teams.find(t=>t.id===$('teamSelect').value); sessionStorage.setItem('flemicoach-team',currentTeam.id); await loadTeamData(); renderAll(); });
 
-function renderDashboard() {
-  const upcoming = events.filter(e=>e.event_date>=todayISO()).sort((a,b)=>(a.event_date+a.start_time).localeCompare(b.event_date+b.start_time));
+let dashboardResponseGroups = { PRESENT: [], ABSENT: [], NO_REPLY: [] };
+let dashboardRenderVersion = 0;
+function openDashboardAttendance(id) {
+  showView('attendance');
+  if (id && events.some(e=>e.id===id)) {
+    $('attendanceEventSelect').value=id;
+    renderAttendanceList();
+  }
+}
+$('dashboardAddEvent').addEventListener('click',()=> $('addEventBtn').click());
+$('dashboardAttendance').addEventListener('click',()=>openDashboardAttendance([...events].filter(e=>!e.cancelled && e.event_date<=todayISO()).sort((a,b)=>(b.event_date+b.start_time).localeCompare(a.event_date+a.start_time))[0]?.id));
+qsa('.dashboard-stat').forEach(button=>button.addEventListener('click',()=>{
+  const expanded=button.getAttribute('aria-expanded')==='true';
+  qsa('.dashboard-stat').forEach(b=>b.setAttribute('aria-expanded','false'));
+  const panel=$('dashboardResponses');
+  panel.replaceChildren();
+  panel.classList.toggle('hidden',expanded);
+  if(expanded)return;
+  button.setAttribute('aria-expanded','true');
+  const group=dashboardResponseGroups[button.dataset.response]||[];
+  if(!group.length){panel.textContent='Aucun joueur dans cette catégorie.';return;}
+  const list=document.createElement('ul');
+  for(const player of group){const li=document.createElement('li');li.textContent=player.name;list.appendChild(li);}
+  panel.appendChild(list);
+}));
+async function renderDashboard() {
+  const version=++dashboardRenderVersion;
+  dashboardResponseGroups={PRESENT:[],ABSENT:[],NO_REPLY:[]};
+  $('dashboardResponses').classList.add('hidden');
+  $('dashboardResponses').replaceChildren();
+  qsa('.dashboard-stat').forEach(b=>{b.disabled=true;b.setAttribute('aria-expanded','false');});
+  const upcoming = events.filter(e=>!e.cancelled&&!e.completed&&e.event_date>=todayISO()).sort((a,b)=>(a.event_date+a.start_time).localeCompare(b.event_date+b.start_time));
   const next = upcoming[0]; nextEventCache = next || null;
   if (next) {
     $('nextEventTitle').textContent = `${eventLabel(next)} · ${time5(next.start_time)}`;
     $('nextEventMeta').textContent = `${fmtDate(next.event_date)}${next.location?' · '+next.location:''}`;
     $('nextEventBadge').textContent = next.type==='training'?'Entraînement':next.type==='match'?'Match':'Événement';
-    let p=0,a=0,n=0; for (const pl of players) { const r=recordFor(next.id,pl.id); if(!r||r.declared_status==='NO_REPLY')n++; else if(r.declared_status==='PRESENT')p++; else a++; }
-    $('nextPresent').textContent=p;$('nextAbsent').textContent=a;$('nextNoReply').textContent=n;
+    let eligible=players;
+    if(next.type==='match'){
+      const {data,error}=await supabase.from('match_callups').select('player_id').eq('event_id',next.id);
+      if(version!==dashboardRenderVersion)return;
+      if(error){eligible=[];setStatus($('shareFeedback'),'Impossible de charger les convoqués.','error');}
+      else {const ids=new Set((data||[]).map(r=>r.player_id));eligible=players.filter(p=>ids.has(p.id));}
+    }
+    for(const pl of eligible){const status=recordFor(next.id,pl.id)?.declared_status;dashboardResponseGroups[status==='PRESENT'||status==='ABSENT'?status:'NO_REPLY'].push(pl);}
+    $('nextPresent').textContent=dashboardResponseGroups.PRESENT.length;
+    $('nextAbsent').textContent=dashboardResponseGroups.ABSENT.length;
+    $('nextNoReply').textContent=dashboardResponseGroups.NO_REPLY.length;
+    qsa('.dashboard-stat').forEach(b=>b.disabled=false);
   } else {
-    $('nextEventTitle').textContent='Aucun événement';$('nextEventMeta').textContent='Ajoute ou génère le planning.';$('nextEventBadge').textContent='—';$('nextPresent').textContent=0;$('nextAbsent').textContent=0;$('nextNoReply').textContent=players.length;
+    $('nextEventTitle').textContent='Aucun événement';$('nextEventMeta').textContent='Ajoute ou génère le planning.';$('nextEventBadge').textContent='—';$('nextPresent').textContent=0;$('nextAbsent').textContent=0;$('nextNoReply').textContent=0;
   }
+  $('shareWhatsApp').disabled=!next;$('copyParentLink').disabled=!next;
+  $('dashboardAttendance').disabled=!events.some(e=>!e.cancelled&&e.event_date<=todayISO());
   const stats = players.map(p=>playerStats(p.id));
   $('teamPresenceRate').textContent = `${stats.length?Math.round(stats.reduce((s,x)=>s+x.presence,0)/stats.length):0} %`;
   $('teamResponseRate').textContent = `${stats.length?Math.round(stats.reduce((s,x)=>s+x.response,0)/stats.length):0} %`;
-  $('trainingCount').textContent=events.filter(e=>e.type==='training').length;$('matchCount').textContent=events.filter(e=>e.type==='match').length;
-  $('upcomingList').innerHTML=''; for(const e of upcoming.slice(0,6)){ const d=document.createElement('div');d.className='list-row row between gap';d.innerHTML=`<div><strong>${esc(eventLabel(e))}</strong><div class="muted small">${esc(fmtDate(e.event_date))} · ${esc(time5(e.start_time))}</div></div><span class="pill">${e.type==='training'?'Entraînement':e.type==='match'?'Match':'Autre'}</span>`;$('upcomingList').appendChild(d);} if(!$('upcomingList').children.length)$('upcomingList').innerHTML='<div class="empty">Aucun événement à venir.</div>';
+  $('trainingCount').textContent=events.filter(e=>e.type==='training'&&e.completed&&!e.cancelled).length;$('matchCount').textContent=events.filter(e=>e.type==='match'&&e.completed&&!e.cancelled).length;
+  $('upcomingList').innerHTML=''; for(const e of upcoming.slice(0,6)){ const d=document.createElement('button');d.type='button';d.className='list-row row between gap';d.addEventListener('click',()=>openDashboardAttendance(e.id));d.innerHTML=`<div><strong>${esc(eventLabel(e))}</strong><div class="muted small">${esc(fmtDate(e.event_date))} · ${esc(time5(e.start_time))}</div></div><span class="pill">${e.type==='training'?'Entraînement':e.type==='match'?'Match':'Autre'}</span>`;$('upcomingList').appendChild(d);} if(!$('upcomingList').children.length)$('upcomingList').innerHTML='<div class="empty">Aucun événement à venir.</div>';
 }
 
 function renderCalendar() {
