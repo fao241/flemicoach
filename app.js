@@ -153,7 +153,7 @@ async function initPublic(token) {
       p_token:token, p_player_id:playerId, p_status:status, p_note:$('publicNote').value.trim()
     });
     if (saveError) return setStatus($('publicFeedback'),'Impossible d’enregistrer la réponse. Réessaie.','error');
-    setStatus($('publicFeedback'),'Réponse enregistrée. Merci.','success');
+    setStatus($('publicFeedback'),`Réponse enregistrée : ${status === 'PRESENT' ? 'Présent' : 'Absent'}. Merci.`, 'success');
   });
 }
 
