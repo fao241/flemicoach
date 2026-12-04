@@ -269,18 +269,19 @@ async function renderDashboard() {
     $('nextEventTitle').textContent = `${eventLabel(next)} · ${time5(next.start_time)}`;
     $('nextEventMeta').textContent = `${fmtDate(next.event_date)}${next.location?' · '+next.location:''}`;
     $('nextEventBadge').textContent = next.type==='training'?'Entraînement':next.type==='match'?'Match':'Événement';
+    $('nextPresent').textContent='—';$('nextAbsent').textContent='—';$('nextNoReply').textContent='—';
     let eligible=players;
     if(next.type==='match'){
       const {data,error}=await supabase.from('match_callups').select('player_id').eq('event_id',next.id);
       if(version!==dashboardRenderVersion)return;
-      if(error){eligible=[];setStatus($('shareFeedback'),'Impossible de charger les convoqués.','error');}
+      if(error){eligible=null;setStatus($('shareFeedback'),'Impossible de charger les convoqués.','error');}
       else {const ids=new Set((data||[]).map(r=>r.player_id));eligible=players.filter(p=>ids.has(p.id));}
     }
-    for(const pl of eligible){const status=recordFor(next.id,pl.id)?.declared_status;dashboardResponseGroups[status==='PRESENT'||status==='ABSENT'?status:'NO_REPLY'].push(pl);}
-    $('nextPresent').textContent=dashboardResponseGroups.PRESENT.length;
-    $('nextAbsent').textContent=dashboardResponseGroups.ABSENT.length;
-    $('nextNoReply').textContent=dashboardResponseGroups.NO_REPLY.length;
-    qsa('.dashboard-stat').forEach(b=>b.disabled=false);
+    for(const pl of eligible||[]){const status=recordFor(next.id,pl.id)?.declared_status;dashboardResponseGroups[status==='PRESENT'||status==='ABSENT'?status:'NO_REPLY'].push(pl);}
+    $('nextPresent').textContent=eligible?dashboardResponseGroups.PRESENT.length:'—';
+    $('nextAbsent').textContent=eligible?dashboardResponseGroups.ABSENT.length:'—';
+    $('nextNoReply').textContent=eligible?dashboardResponseGroups.NO_REPLY.length:'—';
+    qsa('.dashboard-stat').forEach(b=>b.disabled=!eligible);
   } else {
     $('nextEventTitle').textContent='Aucun événement';$('nextEventMeta').textContent='Ajoute ou génère le planning.';$('nextEventBadge').textContent='—';$('nextPresent').textContent=0;$('nextAbsent').textContent=0;$('nextNoReply').textContent=0;
   }
