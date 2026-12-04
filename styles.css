@@ -121,3 +121,11 @@ hr{border:0;border-top:1px solid var(--border);margin:6px 0 14px}
   .landing-lead { font-size:1rem; margin-bottom:16px; }
   .landing-auth .auth-card { max-width:520px; }
 }
+
+/* Dashboard: existing cards, mobile-first order. */
+#dashboard.active-view{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#dashboard .hero-card{order:0}#dashboardAttendance{order:1;min-height:44px}.dashboard-upcoming{order:2}.dashboard-season{order:3}
+.dashboard-stat{font:inherit;text-align:left;cursor:pointer;min-width:0;min-height:64px}.dashboard-stat:disabled{cursor:default;opacity:.65}.dashboard-stat[aria-expanded="true"]{outline:2px solid var(--accent)}.dashboard-stat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hero-card .dashboard-stat[data-response="ABSENT"] strong{color:var(--danger)}.hero-card .dashboard-stat[data-response="NO_REPLY"] strong{color:#946200}
+#dashboardResponses ul{margin:8px 0;padding-left:22px}#upcomingList button{width:100%;text-align:left;min-height:48px;font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--border);cursor:pointer}#upcomingList button:last-child{border-bottom:0}
+@media(min-width:900px){#dashboard.active-view{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}#dashboard .hero-card{grid-column:1;grid-row:1}#dashboardAttendance{grid-column:1;grid-row:2}.dashboard-upcoming{grid-column:2;grid-row:1 / span 2}.dashboard-season{grid-column:1 / -1}}
