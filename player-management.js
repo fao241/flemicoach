@@ -17,16 +17,3 @@ function convertVisiblePreview(){if($('importType')?.value!=='players'||!$('impo
 }
 new MutationObserver(convertVisiblePreview).observe($('importPreview')||document.body,{subtree:true,childList:true,attributes:true});
 
-let actionRenderToken=0;
-async function renderPlayerActions(){
- const token=++actionRenderToken,detail=$('playerDetail');if(!detail||detail.classList.contains('hidden'))return;
- detail.querySelectorAll('#playerManageActions').forEach(x=>x.remove());
- const name=clean($('detailName')?.textContent);if(!name||!teamId())return;
- const {data}=await supabase.from('players').select('id,name').eq('team_id',teamId()).eq('active',true).eq('name',name).limit(1);
- if(token!==actionRenderToken||!data?.[0]||clean($('detailName')?.textContent)!==name)return;
- const p=data[0],bar=document.createElement('div');bar.id='playerManageActions';bar.className='row gap wrap top-gap';bar.innerHTML='<button type="button" class="btn ghost" id="editPlayerName">Modifier le nom</button><button type="button" class="btn ghost" id="archivePlayer">Archiver le joueur</button>';detail.appendChild(bar);
- bar.querySelector('#editPlayerName').onclick=async()=>{const n=clean(prompt('Nom et prénom du joueur',p.name));if(!n||n===p.name)return;const {error}=await supabase.from('players').update({name:n}).eq('id',p.id).eq('team_id',teamId());if(error)return alert('Modification impossible.');location.reload();};
- bar.querySelector('#archivePlayer').onclick=async()=>{if(!confirm(`Archiver ${p.name} ?\n\nIl disparaîtra de l’effectif actif, mais son historique sera conservé.`))return;const {error}=await supabase.from('players').update({active:false}).eq('id',p.id).eq('team_id',teamId());if(error)return alert('Archivage impossible.');location.reload();};
-}
-// One rendering path only: opening a player owns the management actions.
-document.addEventListener('click',e=>{if(e.target.closest?.('#playersList .list-button'))setTimeout(renderPlayerActions,120)});
