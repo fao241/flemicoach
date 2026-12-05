@@ -9,6 +9,11 @@ let teams = [];
 let currentTeam = null;
 let rules = [];
 let players = [];
+let archivedPlayers = [];
+let rosterArchived = false;
+let selectedPlayer = null;
+let editingPlayer = null;
+let playerMutationBusy = false;
 let events = [];
 let attendance = [];
 let calendarFilter = 'all';
@@ -176,12 +181,12 @@ async function loadTeamData() {
   const teamId = currentTeam.id;
   const [r1,r2,r3,r4] = await Promise.all([
     supabase.from('training_rules').select('*').eq('team_id',teamId).order('weekday').order('start_time'),
-    supabase.from('players').select('*').eq('team_id',teamId).eq('active',true).order('name'),
+    supabase.from('players').select('*').eq('team_id',teamId).order('name'),
     supabase.from('events').select('*').eq('team_id',teamId).order('event_date').order('start_time'),
     supabase.from('attendance').select('event_id,player_id,declared_status,actual_status,note,declared_at,actual_at,events!inner(team_id)').eq('events.team_id',teamId)
   ]);
   const err = [r1.error,r2.error,r3.error,r4.error].find(Boolean); if (err) throw err;
-  rules = r1.data || []; players = r2.data || []; events = r3.data || []; attendance = r4.data || [];
+  rules = r1.data || []; players = (r2.data || []).filter(p=>p.active===true); archivedPlayers = (r2.data || []).filter(p=>p.active===false); events = r3.data || []; attendance = r4.data || [];
 }
 
 function prepareOnboarding() {
@@ -230,7 +235,7 @@ function renderHeader() {
   $('teamTitle').textContent = `${currentTeam.name} · Saison ${currentTeam.season_start.slice(0,4)}–${currentTeam.season_end.slice(0,4)}`;
   $('teamSelect').innerHTML=''; for (const t of teams) { const o=document.createElement('option');o.value=t.id;o.textContent=t.name;o.selected=t.id===currentTeam.id;$('teamSelect').appendChild(o); }
 }
-$('teamSelect').addEventListener('change', async () => { currentTeam=teams.find(t=>t.id===$('teamSelect').value); sessionStorage.setItem('flemicoach-team',currentTeam.id); await loadTeamData(); renderAll(); });
+$('teamSelect').addEventListener('change', async () => { selectedPlayer=null;rosterArchived=false;$('playerSearch').value='';currentTeam=teams.find(t=>t.id===$('teamSelect').value); sessionStorage.setItem('flemicoach-team',currentTeam.id); await loadTeamData(); renderAll(); });
 
 let dashboardResponseGroups = { PRESENT: [], ABSENT: [], NO_REPLY: [] };
 let dashboardRenderVersion = 0;
@@ -302,12 +307,58 @@ function renderCalendar() {
   qsa('.delete-event',$('calendarList')).forEach(b=>b.addEventListener('click',()=>deleteEvent(b.dataset.id)));
 }
 
-function renderPlayers() {
-  $('playerCount').textContent=players.length;$('playersList').innerHTML='';
-  for(const p of players){const s=playerStats(p.id);const b=document.createElement('button');b.className='list-row list-button';b.type='button';b.innerHTML=`<div><strong>${esc(p.name)}</strong></div><div class="stats-grid three compact-labels"><span>${s.presence} %</span><span>${s.response} %</span><span>${s.reliability} %</span></div>`;b.addEventListener('click',()=>showPlayerDetail(p));$('playersList').appendChild(b);} if(!players.length)$('playersList').innerHTML='<div class="empty">Aucun joueur.</div>';
+function rosterSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();}
+function renderPlayers(){
+  $('playerCount').textContent=players.length;
+  $('activePlayersTab').textContent='Actifs ('+players.length+')';
+  $('archivedPlayersTab').textContent='Archivés ('+archivedPlayers.length+')';
+  $('activePlayersTab').setAttribute('aria-pressed',String(!rosterArchived));
+  $('archivedPlayersTab').setAttribute('aria-pressed',String(rosterArchived));
+  const query=rosterSearch($('playerSearch').value);
+  const visible=(rosterArchived?archivedPlayers:players).filter(p=>rosterSearch(p.name).includes(query));
+  $('playersList').replaceChildren();
+  for(const p of visible){
+    const s=playerStats(p.id),b=document.createElement('button');
+    b.className='list-row list-button';b.type='button';
+    b.innerHTML=`<div><strong>${esc(p.name)}</strong></div><div class="stats-grid three compact-labels"><span data-label="Présence">${s.presence} %</span><span data-label="Réponse">${s.response} %</span><span data-label="Fiabilité">${s.reliability} %</span></div>`;
+    b.addEventListener('click',()=>showPlayerDetail(p));$('playersList').appendChild(b);
+  }
+  if(!visible.length)$('playersList').innerHTML='<div class="empty">Aucun joueur trouvé.</div>';
+  const selected=visible.find(p=>p.id===selectedPlayer?.id);
+  if(selected)showPlayerDetail(selected);else closePlayerDetail();
 }
-function showPlayerDetail(p){const s=playerStats(p.id);$('detailName').textContent=p.name;$('detailPresence').textContent=`${s.presence} %`;$('detailResponse').textContent=`${s.response} %`;$('detailReliability').textContent=`${s.reliability} %`;$('detailCounts').textContent=`${s.actualPresent} présence(s) réelle(s) · ${s.actualAbsent} absence(s) · ${s.noReply} non-réponse(s) · ${s.noShow} absent(s) malgré une présence annoncée`;$('playerDetail').classList.remove('hidden');}
-$('closePlayerDetail').addEventListener('click',()=> $('playerDetail').classList.add('hidden'));
+function closePlayerDetail(){selectedPlayer=null;$('playerDetail').classList.add('hidden');}
+function showPlayerDetail(p){
+  selectedPlayer=p;const s=playerStats(p.id);
+  $('detailName').textContent=p.name;$('detailPresence').textContent=s.presence+' %';$('detailResponse').textContent=s.response+' %';$('detailReliability').textContent=s.reliability+' %';
+  $('detailCounts').textContent=s.actualPresent+' présence(s) réelle(s) · '+s.actualAbsent+' absence(s) · '+s.noReply+' non-réponse(s) · '+s.noShow+' absent(s) malgré une présence annoncée';
+  $('archivePlayer').textContent=p.active?'Archiver le joueur':'Restaurer le joueur';
+  setStatus($('playerManageFeedback'),'');$('playerDetail').classList.remove('hidden');
+}
+$('closePlayerDetail').addEventListener('click',closePlayerDetail);
+$('playerSearch').addEventListener('input',renderPlayers);
+$('activePlayersTab').addEventListener('click',()=>{rosterArchived=false;closePlayerDetail();renderPlayers();});
+$('archivedPlayersTab').addEventListener('click',()=>{rosterArchived=true;closePlayerDetail();renderPlayers();});
+function openPlayerForm(p=null){
+  if(playerMutationBusy)return;
+  editingPlayer=p?{id:p.id,teamId:currentTeam.id}:null;
+  $('playerDialogTitle').textContent=p?'Modifier le joueur':'Ajouter un joueur';
+  $('confirmAddPlayer').textContent=p?'Enregistrer':'Ajouter';
+  $('newPlayerName').value=p?.name||'';setStatus($('playerFormFeedback'),'');$('playerDialog').showModal();
+}
+$('editPlayerName').addEventListener('click',()=>{if(selectedPlayer)openPlayerForm(selectedPlayer);});
+$('archivePlayer').addEventListener('click',async()=>{
+  if(!selectedPlayer||playerMutationBusy)return;
+  const p=selectedPlayer,teamId=currentTeam.id;
+  if(!confirm(p.active?'Archiver '+p.name+' ? Son historique sera conservé.':'Restaurer '+p.name+' dans l’effectif actif ?'))return;
+  playerMutationBusy=true;$('archivePlayer').disabled=true;
+  try{
+    const {data,error}=await supabase.from('players').update({active:!p.active}).eq('id',p.id).eq('team_id',teamId).select('id').single();
+    if(error||!data)throw error||new Error('Joueur introuvable');
+    if(currentTeam.id===teamId){closePlayerDetail();await loadTeamData();renderAll();}
+  }catch(e){setStatus($('playerManageFeedback'),'Modification impossible. Réessaie.','error');}
+  finally{playerMutationBusy=false;$('archivePlayer').disabled=false;}
+});
 
 function renderAttendanceEventSelect() {
   const previous=$('attendanceEventSelect').value;$('attendanceEventSelect').innerHTML='';
@@ -348,8 +399,21 @@ $('openSettings').addEventListener('click',()=>showView('settings'));$('closeSet
 qsa('.filter').forEach(btn=>btn.addEventListener('click',()=>{calendarFilter=btn.dataset.filter;qsa('.filter').forEach(b=>b.classList.toggle('active',b===btn));renderCalendar();}));
 
 // ---------- CRUD ----------
-$('addPlayerBtn').addEventListener('click',()=>{$('newPlayerName').value='';$('playerDialog').showModal();});
-$('confirmAddPlayer').addEventListener('click',async(e)=>{e.preventDefault();const name=$('newPlayerName').value.trim();if(!name)return;const {error}=await supabase.from('players').insert({team_id:currentTeam.id,name});if(error)return alert(error.message);$('playerDialog').close();await loadTeamData();renderAll();});
+$('addPlayerBtn').addEventListener('click',()=>openPlayerForm());
+$('confirmAddPlayer').addEventListener('click',async e=>{
+  e.preventDefault();const name=$('newPlayerName').value.trim().replace(/\s+/g,' ');
+  if(!name||name.length>150||playerMutationBusy)return;
+  const teamId=currentTeam.id,target=editingPlayer;
+  if(target&&target.teamId!==teamId)return;
+  playerMutationBusy=true;$('confirmAddPlayer').disabled=true;
+  try{
+    const result=target?await supabase.from('players').update({name}).eq('id',target.id).eq('team_id',teamId).select('id').single():await supabase.from('players').insert({team_id:teamId,name});
+    if(result.error)throw result.error;
+    $('playerDialog').close();
+    if(currentTeam.id===teamId){if(!target){rosterArchived=false;$('playerSearch').value='';}await loadTeamData();renderAll();}
+  }catch(e){setStatus($('playerFormFeedback'),'Enregistrement impossible. Réessaie.','error');}
+  finally{playerMutationBusy=false;$('confirmAddPlayer').disabled=false;}
+});
 
 $('addEventBtn').addEventListener('click',()=>{$('eventForm').reset();$('eventDate').value=todayISO();$('eventTime').value='15:00';$('eventDialog').showModal();});
 $('confirmAddEvent').addEventListener('click',async(e)=>{e.preventDefault();if(!$('eventDate').value||!$('eventTime').value||!$('eventTitle').value.trim())return;const payload={team_id:currentTeam.id,type:$('eventType').value,title:$('eventType').value==='training'?'Entraînement':$('eventTitle').value.trim(),event_date:$('eventDate').value,start_time:$('eventTime').value,location:$('eventLocation').value.trim(),generated:false,created_by:session.user.id};const {error}=await supabase.from('events').insert(payload);if(error)return alert(error.message);$('eventDialog').close();await loadTeamData();renderAll();});
