@@ -73,6 +73,7 @@ hr{border:0;border-top:1px solid var(--border);margin:6px 0 14px}
   .view{padding-top:16px}.section-head{margin:20px 0 11px}.hero-card{padding:17px;border-radius:18px}.card{border-radius:17px;padding:15px}
   .stats-grid.four{grid-template-columns:repeat(2,1fr)}.stats-grid.three{gap:8px}.hero-card .stat{padding:11px 9px}.stat strong{font-size:1.3rem}
   .grid.two{grid-template-columns:1fr}.training-rule{grid-template-columns:1fr 1fr}.training-rule .remove-rule{grid-column:1/-1}.attendance-row{grid-template-columns:1fr}.public-card,.auth-card{padding:20px;border-radius:20px}.auth-card h1,.public-card h1{font-size:1.55rem}
+  #dashboard.active-view{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));min-width:0;overflow:visible}
   #attendance.active-view{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
   #attendance.active-view #saveAttendance{position:static;width:100%;margin-top:12px;margin-bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:48px}
   #players.active-view{padding-bottom:calc(130px + env(safe-area-inset-bottom,0px));overflow:visible;min-height:calc(100vh - 120px)}
