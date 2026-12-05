@@ -374,6 +374,20 @@ function extractRuleRows(container){return qsa('.training-rule',container).map(r
 $('addTrainingRule').addEventListener('click',()=>addRuleRow($('trainingRules'),{},true));
 
 // ---------- Navigation ----------
+const mobileNavToggle=$('mobileNavToggle');
+const mobileNavShell=mobileNavToggle.closest('.app-shell');
+function setMobileNavCollapsed(collapsed){
+  mobileNavShell.classList.toggle('nav-collapsed',collapsed);
+  mobileNavToggle.setAttribute('aria-expanded',String(!collapsed));
+  mobileNavToggle.querySelector('span').textContent=collapsed?'Menu':'Réduire';
+}
+try{setMobileNavCollapsed(localStorage.getItem('flemicoach-nav-collapsed')==='true');}catch{setMobileNavCollapsed(false);}
+mobileNavToggle.addEventListener('click',()=>{
+  const collapsed=mobileNavToggle.getAttribute('aria-expanded')==='true';
+  setMobileNavCollapsed(collapsed);
+  try{localStorage.setItem('flemicoach-nav-collapsed',String(collapsed));}catch{}
+});
+
 qsa('.tab[data-view]').forEach(btn=>btn.addEventListener('click',()=>showView(btn.dataset.view)));
 const mobileMenu = $('mobileMenu');
 $('mobileMore').addEventListener('click',()=>mobileMenu.showModal());
