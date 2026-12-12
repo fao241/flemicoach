@@ -2,6 +2,7 @@ import { supabase } from '../../supabase.js';
 
 const $=id=>document.getElementById(id);
 let eventId=null, players=[], layout=[], currentFormat=11, publicToken=null, published=false;
+let ballPosition={x:50,y:50};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 function teamId(){return $('teamSelect')?.value||null}
@@ -13,7 +14,7 @@ async function loadMatches(){
  $('compositionMatch').innerHTML='<option value="">Choisir un match…</option>'+data.map(e=>`<option value="${e.id}">${labelEvent(e)}</option>`).join('');
 }
 async function loadComposition(id){
- eventId=id; players=[]; layout=[]; publicToken=null; published=false; $('compositionStatus').textContent='Chargement…';
+ ballPosition={x:50,y:50}; eventId=id; players=[]; layout=[]; publicToken=null; published=false; $('compositionStatus').textContent='Chargement…';
  if(!id){render();return}
  const {data:callups,error:cErr}=await supabase.from('match_callups').select('player_id').eq('event_id',id);
  if(cErr)throw cErr;
@@ -31,7 +32,7 @@ async function loadComposition(id){
  render();
 }
 function render(){
- const pitch=$('compositionPitch'), bench=$('compositionBenchList'); pitch.querySelectorAll('.comp-player').forEach(n=>n.remove()); bench.innerHTML='';
+ const pitch=$('compositionPitch'), bench=$('compositionBenchList'); pitch.querySelectorAll('.comp-player').forEach(n=>n.remove()); bench.innerHTML=''; renderBall();
  const placed=new Map(layout.filter(x=>x.placed).map(x=>[x.player_id,x]));
  for(const p of players){
   const pos=placed.get(p.id);
@@ -47,6 +48,23 @@ function wireDrag(el){
  el.addEventListener('pointermove',e=>{if(!el.hasPointerCapture(e.pointerId))return;const r=$('compositionPitch').getBoundingClientRect();el.style.left=clamp((e.clientX-r.left)/r.width*100,4,96)+'%';el.style.top=clamp((e.clientY-r.top)/r.height*100,3,97)+'%'});
  el.addEventListener('pointerup',e=>{if(!el.hasPointerCapture(e.pointerId))return;el.releasePointerCapture(e.pointerId);el.classList.remove('dragging');move(e)});
  el.addEventListener('dblclick',()=>{layout=layout.filter(v=>v.player_id!==el.dataset.id);render()});
+}
+function renderBall(){
+ const pitch=$('compositionPitch');
+ let ball=pitch.querySelector('.comp-ball');
+ if(!ball){
+  ball=document.createElement('button');ball.type='button';ball.className='comp-ball';ball.textContent='⚽';ball.setAttribute('aria-label','Ballon déplaçable');
+  let pointer=null;
+  const move=e=>{const r=pitch.getBoundingClientRect();if(!r.width||!r.height)return;ballPosition={x:clamp((e.clientX-r.left)/r.width*100,5,95),y:clamp((e.clientY-r.top)/r.height*100,5,95)};renderBall()};
+  ball.addEventListener('pointerdown',e=>{if(pointer!==null||e.button!==0)return;e.preventDefault();pointer=e.pointerId;ball.setPointerCapture(pointer)});
+  ball.addEventListener('pointermove',e=>{if(pointer===e.pointerId)move(e)});
+  ball.addEventListener('pointerup',e=>{if(pointer!==e.pointerId)return;move(e);pointer=null;});
+  ball.addEventListener('lostpointercapture',()=>{pointer=null});
+  ball.addEventListener('pointercancel',()=>{pointer=null});
+  ball.addEventListener('keydown',e=>{const d={ArrowLeft:[-2,0],ArrowRight:[2,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key];if(!d)return;e.preventDefault();ballPosition={x:clamp(ballPosition.x+d[0],5,95),y:clamp(ballPosition.y+d[1],5,95)};renderBall()});
+  pitch.appendChild(ball);
+ }
+ ball.style.left=ballPosition.x+'%';ball.style.top=ballPosition.y+'%';
 }
 function wirePitch(){
  const pitch=$('compositionPitch');
@@ -137,17 +155,17 @@ async function share(){
  await navigator.clipboard.writeText(url);
  $('compositionStatus').textContent='Lien public copié : il ouvre le terrain complet avec les joueurs placés.';
 }
-function reset(){layout=[];render();$('compositionStatus').textContent='Placement réinitialisé (enregistre pour confirmer).'}
+function reset(){ballPosition={x:50,y:50};layout=[];render();$('compositionStatus').textContent='Placement réinitialisé (enregistre pour confirmer).'}
 async function init(){
  if(!$('compositionMatch'))return;
- wirePitch();
+ wirePitch();renderBall();
  $('compositionMatch').addEventListener('change',e=>loadComposition(e.target.value).catch(showError));
  $('compositionFormat').addEventListener('change',e=>{currentFormat=+e.target.value;$('compositionStatus').textContent='Format modifié — placement libre.'});
  $('saveComposition').addEventListener('click',()=>save().catch(showError));
  $('shareComposition').addEventListener('click',()=>share().catch(showError));
  $('resetComposition').addEventListener('click',reset);
  document.querySelector('[data-view="composition"]').addEventListener('click',()=>loadMatches().catch(showError));
- $('teamSelect')?.addEventListener('change',()=>{eventId=null;players=[];layout=[];loadMatches().catch(showError);render()});
+ $('teamSelect')?.addEventListener('change',()=>{eventId=null;players=[];layout=[];ballPosition={x:50,y:50};loadMatches().catch(showError);render()});
  await loadMatches();
 }
 function showError(e){console.error(e);$('compositionStatus').textContent='Erreur : '+(e?.message||e)}
