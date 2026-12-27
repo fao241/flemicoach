@@ -144,10 +144,11 @@ async function initPublic(token) {
     const list=document.createElement('div');list.id='publicCallups';list.className='top-gap';
     const heading=document.createElement('h3');heading.textContent='Liste des convoqués';list.appendChild(heading);
     const ul=document.createElement('ul');for(const p of data.players||[]){const li=document.createElement('li');li.textContent=p.name;ul.appendChild(li)}list.appendChild(ul);
+    const hint=document.createElement('p');hint.className='muted small';hint.textContent='Sélectionnez votre enfant puis confirmez sa présence ou son absence.';list.appendChild(hint);
     $('publicForm').before(list);
   }
   $('publicTeam').textContent = e.team_name;
-  $('publicTitle').textContent = e.type === 'training' ? 'Entraînement' : 'Convocation · '+e.title;
+  $('publicTitle').textContent = e.type === 'training' ? 'Entraînement' : e.type === 'match' ? 'Convocation · '+(e.title||'Match') : (e.title||'Événement');
   $('publicMeta').textContent = `${fmtDate(e.event_date)} · ${time5(e.start_time)}${e.location ? ' · '+e.location : ''}`;
   $('publicPlayer').innerHTML = '<option value="">Sélectionner un joueur</option>';
   for (const p of data.players || []) {
@@ -333,9 +334,9 @@ function renderPlayers(){
   const selected=visible.find(p=>p.id===selectedPlayer?.id);
   if(selected)showPlayerDetail(selected);else closePlayerDetail();
 }
-function closePlayerDetail(){selectedPlayer=null;$('playerDetail').classList.add('hidden');}
+function closePlayerDetail(){selectedPlayer=null;delete $('playerDetail').dataset.playerId;delete $('playerDetail').dataset.teamId;$('playerDetail').classList.add('hidden');}
 function showPlayerDetail(p){
-  selectedPlayer=p;const s=playerStats(p.id);
+  selectedPlayer=p;$('playerDetail').dataset.playerId=p.id;$('playerDetail').dataset.teamId=currentTeam.id;const s=playerStats(p.id);
   $('detailName').textContent=p.name;$('detailPresence').textContent=s.presence+' %';$('detailResponse').textContent=s.response+' %';$('detailReliability').textContent=s.reliability+' %';
   $('detailCounts').textContent=s.actualPresent+' présence(s) réelle(s) · '+s.actualAbsent+' absence(s) · '+s.noReply+' non-réponse(s) · '+s.noShow+' absent(s) malgré une présence annoncée';
   $('archivePlayer').textContent=p.active?'Archiver le joueur':'Restaurer le joueur';
@@ -469,3 +470,4 @@ function parseDateText(text){let m=text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d
 async function importCalendar(){const rows=[];for(let i=0;i<importRows.length;i++){const cells=importRows[i].map(v=>String(v).trim()).filter(Boolean);const joined=cells.join(' ');if(!joined||i===0&&/date.*adversaire|calendrier/i.test(joined))continue;const date=parseDateText(joined);if(!date)continue;const tm=joined.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/i);const time=tm?`${tm[1].padStart(2,'0')}:${tm[2]}`:'15:00';let title=cells.find(v=>!parseDateText(v)&&!/domicile|extérieur|exterieur|journée|journee/i.test(v)&&!/^([01]?\d|2[0-3])[:h][0-5]\d$/i.test(v));if(!title||title.length>120)title='Match';const location=/domicile/i.test(joined)?'Domicile':(/extérieur|exterieur/i.test(joined)?'Extérieur':'');rows.push({team_id:currentTeam.id,type:'match',title,event_date:date,start_time:time,location,generated:false,created_by:session.user.id});}if(!rows.length)throw new Error('Aucun match avec date détecté.');const {error}=await supabase.from('events').insert(rows);if(error)throw error;}
 
 init().catch(err=>{console.error(err);showOnly('configError');$('configError').querySelector('.muted').textContent='Erreur de démarrage : '+err.message;});
+
