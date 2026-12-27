@@ -36,7 +36,7 @@ function fmtDate(iso) {
   const [y,m,d] = iso.split('-').map(Number);
   return new Intl.DateTimeFormat('fr-FR',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}).format(new Date(y,m-1,d,12));
 }
-function eventLabel(e) { return e.type === 'training' ? 'Entraînement' : 'Convocation · '+e.title || (e.type === 'match' ? 'Match' : 'Événement'); }
+function eventLabel(e) { return e.type === 'training' ? 'Entraînement' : e.title || (e.type === 'match' ? 'Match' : 'Événement'); }
 function baseAppUrl() {
   const configured = (CONFIG.APP_URL || '').trim();
   if (configured && !configured.includes('YOUR_GITHUB_USER')) return configured.endsWith('/') ? configured : configured + '/';
@@ -147,7 +147,7 @@ async function initPublic(token) {
     $('publicForm').before(list);
   }
   $('publicTeam').textContent = e.team_name;
-  $('publicTitle').textContent = e.type === 'training' ? 'Entraînement' : e.title;
+  $('publicTitle').textContent = e.type === 'training' ? 'Entraînement' : 'Convocation · '+e.title;
   $('publicMeta').textContent = `${fmtDate(e.event_date)} · ${time5(e.start_time)}${e.location ? ' · '+e.location : ''}`;
   $('publicPlayer').innerHTML = '<option value="">Sélectionner un joueur</option>';
   for (const p of data.players || []) {
