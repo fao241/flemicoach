@@ -2,7 +2,7 @@
 <html lang="fr">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#166534"><meta name="description" content="FlemiCoach — convocations, disponibilités, présences et suivi d'équipe pour éducateurs et coachs de football. Gratuit."><title>FlemiCoach</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="features/composition/composition.css?v=2"></head>
 <body>
-<div id="boot" class="center-screen"><div class="loader"></div><p>Chargement de FlemiCoach…</p></div>
+<div id="boot" class="center-screen"><div><div class="loader" id="bootSpinner" aria-hidden="true"></div><p id="bootMessage" role="status" aria-live="polite">Chargement de FlemiCoach…</p><div id="bootHelp" class="hidden"><p class="muted small">Vérifie ta connexion Internet, puis réessaie.</p><button type="button" class="btn primary" id="bootRetry">Réessayer</button></div><noscript><p>Active JavaScript dans ton navigateur pour utiliser FlemiCoach.</p></noscript></div></div>
 <section id="configError" class="center-screen hidden"><div class="auth-card"><div class="brand">FlemiCoach</div><h1>Configuration Supabase requise</h1><p class="muted">Configuration de la base requise.</p></div></section>
 <section id="authScreen" class="center-screen landing-screen hidden">
   <div class="landing-shell">
@@ -67,6 +67,31 @@
 </main></div>
 <dialog id="playerDialog" class="modal"><form method="dialog" id="playerForm" class="modal-box"><h3 id="playerDialogTitle">Ajouter un joueur</h3><label class="field"><span>Prénom et nom</span><input id="newPlayerName" required maxlength="150"></label><div class="row end gap"><button id="cancelAddPlayer" type="button" class="btn ghost">Annuler</button><div id="playerFormFeedback" role="status" class="status-line"></div><button id="confirmAddPlayer" type="submit" value="default" class="btn primary">Ajouter</button></div></form></dialog>
 <dialog id="eventDialog" class="modal"><form method="dialog" id="eventForm" class="modal-box"><h3>Ajouter un événement</h3><label class="field"><span>Type</span><select id="eventType"><option value="match">Match</option><option value="training">Entraînement</option><option value="event">Autre</option></select></label><label class="field"><span>Titre / adversaire</span><input id="eventTitle" placeholder="Ex. Wasquehal" required></label><div class="grid two"><label class="field"><span>Date</span><input id="eventDate" type="date" required></label><label class="field"><span>Heure</span><input id="eventTime" type="time" required></label></div><label class="field"><span>Lieu</span><input id="eventLocation" placeholder="Ex. Stade municipal"></label><div class="row end gap"><button id="cancelAddEvent" type="button" class="btn ghost">Annuler</button><button id="confirmAddEvent" type="submit" value="default" class="btn primary">Ajouter</button></div></form></dialog>
-<script type="module" src="app.js"></script><script type="module" src="enhancements.js"></script><script type="module" src="event-lifecycle.js"></script><script type="module" src="calendar-filter-fix.js"></script><script type="module" src="manual-completion.js"></script>
+<script>
+(function () {
+  var boot = document.getElementById('boot');
+  var message = document.getElementById('bootMessage');
+  var help = document.getElementById('bootHelp');
+  var spinner = document.getElementById('bootSpinner');
+  window.flemiShowBootProblem = function (text) {
+    if (boot.classList.contains('hidden')) return;
+    message.textContent = text;
+    help.classList.remove('hidden');
+    spinner.classList.add('hidden');
+  };
+  document.getElementById('bootRetry').addEventListener('click', function () { window.location.reload(); });
+  window.addEventListener('error', function (event) {
+    var target = event.target;
+    if (target && target.tagName === 'SCRIPT') {
+      window.flemiShowBootProblem('Impossible de charger FlemiCoach.');
+    }
+  }, true);
+  window.setTimeout(function () {
+    window.flemiShowBootProblem('Le chargement prend trop de temps.');
+  }, 12000);
+}());
+</script>
+<script src="vendor/supabase-js.js"></script>
+<script type="module" src="app.js?v=mobile-1"></script><script type="module" src="enhancements.js"></script><script type="module" src="event-lifecycle.js"></script><script type="module" src="calendar-filter-fix.js"></script><script type="module" src="manual-completion.js"></script>
 <script type="module" src="features/composition/composition.js?v=3"></script>
 </body></html>
