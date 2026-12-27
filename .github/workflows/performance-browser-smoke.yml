@@ -100,8 +100,8 @@ jobs:
                       await page.locator('#authScreen').wait_for(state='visible',timeout=8000)
                       await page.wait_for_timeout(1000)
                       assert await page.locator('#signupForm').is_visible()
-                  await page.locator('[data-auth-tab="login"]').click()
-                  assert await page.locator('#loginForm').is_visible()
+                      await page.locator('[data-auth-tab="login"]').click()
+                      assert await page.locator('#loginForm').is_visible()
                       result['assertions']='landing OK'
                   elif scenario.startswith('composition'):
                       await page.locator('.public-composition-pitch').wait_for()
