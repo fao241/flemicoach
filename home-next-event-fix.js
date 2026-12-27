@@ -5,7 +5,7 @@ const fmtDate=iso=>{if(!iso)return '—';const [y,m,d]=iso.split('-').map(Number
 const time5=v=>String(v||'').slice(0,5);
 let running=false;
 async function syncHomeNext(){
- if(running||!teamId()||!$('nextEventTitle'))return; running=true;
+ if(running||document.hidden||$('app')?.classList.contains('hidden')||!$('dashboard')?.classList.contains('active-view')||!teamId()||!$('nextEventTitle'))return; running=true;
  try{
   const today=new Date();const iso=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   const {data:ev,error}=await supabase.from('events').select('id,type,title,event_date,start_time,location,completed,cancelled').eq('team_id',teamId()).eq('completed',false).eq('cancelled',false).gte('event_date',iso).order('event_date').order('start_time').limit(1);
@@ -31,4 +31,4 @@ window.flemiSyncHomeNext=syncHomeNext;
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-view="dashboard"],#dashboardTab,#homeTab'))setTimeout(syncHomeNext,150)});
 $('teamSelect')?.addEventListener('change',()=>setTimeout(syncHomeNext,300));
 window.addEventListener('focus',syncHomeNext);
-setTimeout(syncHomeNext,500);setInterval(syncHomeNext,5000);
+setTimeout(syncHomeNext,500);setInterval(syncHomeNext,60000);
