@@ -1,0 +1,57 @@
+name: Mobile production diagnosis
+on:
+  push:
+    branches: [diagnostic-mobile]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium webkit
+      - name: Test actual production on mobile and desktop
+        run: |
+          cat > /tmp/diag.py <<'PY'
+          import asyncio,json,time
+          from playwright.async_api import async_playwright
+          URL='https://fao241.github.io/flemicoach/'
+          async def probe(p,engine,device,block_cdn=False):
+              browser=await getattr(p,engine).launch()
+              opts=p.devices[device].copy() if device else {'viewport':{'width':1366,'height':768}}
+              ctx=await browser.new_context(**opts)
+              page=await ctx.new_page()
+              errors=[]; failed=[]; blocked=[]; statuses=[]
+              page.on('pageerror',lambda e: errors.append(str(e)))
+              page.on('requestfailed',lambda r: failed.append({'url':r.url.split('?')[0],'failure':r.failure}))
+              page.on('response',lambda r: statuses.append({'url':r.url.split('?')[0],'status':r.status}) if r.status>=400 else None)
+              await page.route('**/rest/v1/rpc/log_analytics_event',lambda r:r.fulfill(status=200,content_type='application/json',body='null',headers={'Access-Control-Allow-Origin':'*'}))
+              if block_cdn:
+                  await page.route('https://cdn.jsdelivr.net/**',lambda r:r.abort())
+              t=time.monotonic()
+              out={'engine':engine,'device':device or 'desktop','blocked_cdn':block_cdn}
+              try:
+                  resp=await page.goto(URL,wait_until='domcontentloaded',timeout=25000)
+                  out['http_status']=resp.status if resp else None
+                  try: await page.locator('#authScreen').wait_for(state='visible',timeout=15000)
+                  except Exception: pass
+                  out['seconds']=round(time.monotonic()-t,2)
+                  out['state']=await page.evaluate("""() => ({auth:!document.querySelector('#authScreen')?.classList.contains('hidden'),boot:!document.querySelector('#boot')?.classList.contains('hidden'),config:!document.querySelector('#configError')?.classList.contains('hidden'),bootText:document.querySelector('#boot')?.innerText,screenWidth:innerWidth,scrollWidth:document.documentElement.scrollWidth})""")
+                  if out['state']['auth']:
+                      await page.locator('[data-auth-tab="login"]').click()
+                      out['login_visible']=await page.locator('#loginForm').is_visible()
+              except Exception as e: out['error']=str(e)
+              out.update(errors=errors,failed=failed,statuses=statuses)
+              print('DIAG '+json.dumps(out,ensure_ascii=False),flush=True)
+              await browser.close()
+          async def main():
+              async with async_playwright() as p:
+                  await asyncio.gather(probe(p,'chromium',None),probe(p,'webkit','iPhone 13'),probe(p,'chromium','Pixel 7'),probe(p,'webkit','iPhone 13',True))
+          asyncio.run(main())
+          PY
+          python /tmp/diag.py
