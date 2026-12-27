@@ -22,7 +22,10 @@ function addReasonToPublicForm(){
  },true);
 }
 
+let insightsRunning=false;
 async function renderPlayerInsights(){
+ if(insightsRunning||document.hidden||$('app')?.classList.contains('hidden'))return;
+ insightsRunning=true;try{
  if(!$('players')?.classList.contains('active-view')||$('playerDetail')?.classList.contains('hidden')||!teamId())return;
  const name=$('detailName')?.textContent?.trim();if(!name)return;
  const {data:ps}=await supabase.from('players').select('id,name').eq('team_id',teamId()).eq('active',true);const p=(ps||[]).find(x=>x.name===name);if(!p)return;
@@ -34,9 +37,10 @@ async function renderPlayerInsights(){
  const reasons={};absent.forEach(x=>{const k=x.a.absence_reason||'NON_PRECISE';reasons[k]=(reasons[k]||0)+1;});
  let box=$('absenceInsights');if(!box){box=document.createElement('section');box.id='absenceInsights';box.className='card top-gap';$('playerHistory')?.before(box)||$('playerDetail')?.appendChild(box);}
  box.innerHTML=`<div class="row between gap wrap"><div><div class="eyebrow">Assiduité</div><h3 style="margin:.2rem 0">${absenceRate} % d'absence</h3></div><div class="chips"><span class="chip ok">${present} présence(s)</span><span class="chip no">${absent.length} absence(s)</span></div></div><div style="margin-top:16px"><strong>Motifs des absences</strong><div class="chips" style="margin-top:9px">${absent.length?Object.entries(reasons).map(([k,n])=>`<span class="chip">${labels[k]||labels.NON_PRECISE} · ${n}</span>`).join(''):'<span class="muted small">Aucune absence enregistrée.</span>'}</div></div><div style="margin-top:18px"><strong>Historique des absences</strong>${absent.length?absent.map(x=>`<div class="history-row"><div class="row between gap wrap"><div><strong>${esc(x.e.type==='training'?'Entraînement':x.e.title||'Événement')}</strong><div class="muted small">${fmt(x.e.event_date)}${x.a.note?' · '+esc(x.a.note):''}</div></div><span class="chip no">${labels[x.a.absence_reason||'NON_PRECISE']||labels.NON_PRECISE}</span></div></div>`).join(''):'<div class="muted small top-gap-sm">Aucune absence.</div>'}</div>`;
+ }finally{insightsRunning=false}
 }
 
 addReasonToPublicForm();
 document.querySelector('[data-view="players"]')?.addEventListener('click',()=>setTimeout(renderPlayerInsights,600));
 document.addEventListener('click',e=>{if(e.target.closest?.('.list-button'))setTimeout(renderPlayerInsights,500)});
-const obs=new MutationObserver(()=>setTimeout(renderPlayerInsights,250));setTimeout(()=>{if($('playerDetail'))obs.observe($('playerDetail'),{childList:true,subtree:true,attributes:true});},1200);
+let insightsTimer;const obs=new MutationObserver(records=>{if(records.every(r=>r.target.closest?.('#absenceInsights')||Array.from(r.addedNodes).some(n=>n.id==='absenceInsights')))return;clearTimeout(insightsTimer);insightsTimer=setTimeout(renderPlayerInsights,250)});setTimeout(()=>{if($('playerDetail'))obs.observe($('playerDetail'),{childList:true,subtree:true,attributes:true});},1200);
