@@ -1,0 +1,7 @@
+{
+  "package": "@supabase/supabase-js",
+  "version": "2.121.0",
+  "npmIntegrity": "sha512-SvsOszZwEBWk3UFlt8uaRcrKjPVnL56rj3qTEVk7FpoB4neJfZac4cc9yKSpvSeYamtJUAL23nkedcfzjAZavQ==",
+  "sha256": "4ec3b7e87b1e41c3b11e62ff3a5a066bb8f35cc18a9f06ea97e03ed58952b782",
+  "source": "Official npm browser bundle: dist/umd/supabase.js"
+}
