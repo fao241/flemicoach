@@ -18,7 +18,7 @@ async function markSelectedEventValidated(){
 }
 
 async function refreshValidationAlert(){
-  if(syncing||!teamId()||!$('dashboard')?.classList.contains('active-view'))return;
+  if(syncing||document.hidden||$('app')?.classList.contains('hidden')||!teamId()||!$('dashboard')?.classList.contains('active-view'))return;
   syncing=true;
   try{
     const now=new Date();
@@ -43,5 +43,5 @@ $('saveAttendance')?.addEventListener('click',markSelectedEventValidated);
 document.querySelector('[data-view="dashboard"]')?.addEventListener('click',()=>setTimeout(refreshValidationAlert,900));
 $('teamSelect')?.addEventListener('change',()=>setTimeout(refreshValidationAlert,1200));
 window.addEventListener('focus',()=>setTimeout(refreshValidationAlert,500));
-setInterval(refreshValidationAlert,3000);
+setInterval(refreshValidationAlert,60000);
 setTimeout(refreshValidationAlert,1800);
