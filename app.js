@@ -55,7 +55,8 @@ async function init() {
   const token = params.get('event');
   if (token) { showOnly('publicScreen'); await initPublic(token); return; }
 
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
   session = data.session;
   if (!session) { showOnly('authScreen'); return; }
   await loadCoachApp();
@@ -469,5 +470,5 @@ async function importPlayers(){const existing=new Set(players.map(p=>p.name.toLo
 function parseDateText(text){let m=text.match(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/);if(m){let y=m[3];if(y.length===2)y='20'+y;return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;}m=text.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';}
 async function importCalendar(){const rows=[];for(let i=0;i<importRows.length;i++){const cells=importRows[i].map(v=>String(v).trim()).filter(Boolean);const joined=cells.join(' ');if(!joined||i===0&&/date.*adversaire|calendrier/i.test(joined))continue;const date=parseDateText(joined);if(!date)continue;const tm=joined.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/i);const time=tm?`${tm[1].padStart(2,'0')}:${tm[2]}`:'15:00';let title=cells.find(v=>!parseDateText(v)&&!/domicile|extérieur|exterieur|journée|journee/i.test(v)&&!/^([01]?\d|2[0-3])[:h][0-5]\d$/i.test(v));if(!title||title.length>120)title='Match';const location=/domicile/i.test(joined)?'Domicile':(/extérieur|exterieur/i.test(joined)?'Extérieur':'');rows.push({team_id:currentTeam.id,type:'match',title,event_date:date,start_time:time,location,generated:false,created_by:session.user.id});}if(!rows.length)throw new Error('Aucun match avec date détecté.');const {error}=await supabase.from('events').insert(rows);if(error)throw error;}
 
-init().catch(err=>{console.error(err);showOnly('configError');$('configError').querySelector('.muted').textContent='Erreur de démarrage : '+err.message;});
+init().catch(err=>{console.error(err);showOnly('boot');window.flemiShowBootProblem('Impossible de démarrer FlemiCoach.');});
 
