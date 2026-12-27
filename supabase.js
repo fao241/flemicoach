@@ -1,4 +1,6 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+// The pinned official browser SDK is served from this site (see vendor/supabase-js.version.json).
+const createClient = window.supabase && window.supabase.createClient;
+if (typeof createClient !== 'function') throw new Error('SDK Supabase indisponible.');
 import { CONFIG } from './config.js';
 
 export function isConfigured() {
