@@ -129,7 +129,7 @@ function wireEventCreationFix(){
 }
 
 function addDeletePlayerButton(){
-  const detail=$('playerDetail');if(!detail||detail.classList.contains('hidden'))return;let btn=$('deleteCurrentPlayer');if(!btn){btn=document.createElement('button');btn.id='deleteCurrentPlayer';btn.type='button';btn.className='btn danger full delete-player-btn';btn.textContent='Supprimer ce joueur';detail.appendChild(btn);btn.addEventListener('click',deleteSelectedPlayer);}btn.style.display=detail.dataset.playerId?'':'none';
+  const detail=$('playerDetail');if(!detail||detail.classList.contains('hidden'))return;let btn=$('deleteCurrentPlayer');if(!btn){btn=document.createElement('button');btn.id='deleteCurrentPlayer';btn.type='button';btn.className='btn danger full delete-player-btn';btn.textContent='Supprimer ce joueur';detail.appendChild(btn);btn.addEventListener('click',deleteSelectedPlayer);}const display=detail.dataset.playerId?'':'none';if(btn.style.display!==display)btn.style.display=display;
 }
 async function deleteSelectedPlayer(){
   const detail=$('playerDetail'),selectedPlayerId=detail?.dataset.playerId,selectedTeamId=detail?.dataset.teamId;if(!selectedPlayerId||!selectedTeamId||selectedTeamId!==teamId()||detail.classList.contains('hidden'))return;const name=$('detailName')?.textContent?.trim()||'ce joueur';if(!confirm(`Supprimer « ${name} » de l’équipe ?\n\nSes réponses et présences associées seront également supprimées.`))return;
