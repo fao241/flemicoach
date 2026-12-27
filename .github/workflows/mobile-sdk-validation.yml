@@ -1,0 +1,157 @@
+name: Build and verify local Supabase SDK
+on:
+  push:
+    branches: [fix-mobile-startup]
+    paths: ['.github/workflows/mobile-sdk-validation.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Download the official browser SDK, pinned to the current CDN version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          curl -fsSL --retry 2 -D "$tmp/headers" -o /dev/null 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+          version=$(awk 'tolower($1)=="x-jsd-version:" {gsub(/\r/,"",$2);v=$2} END{print v}' "$tmp/headers")
+          if [ -z "$version" ]; then version=$(npm view @supabase/supabase-js dist-tags.latest --registry=https://registry.npmjs.org); fi
+          [[ "$version" =~ ^2\.[0-9]+\.[0-9]+$ ]]
+          echo "SDK_VERSION=$version"
+          pack=$(npm pack --ignore-scripts --silent --pack-destination "$tmp" --registry=https://registry.npmjs.org "@supabase/supabase-js@$version")
+          tar -xzf "$tmp/$pack" -C "$tmp"
+          mkdir -p vendor
+          sdk="$tmp/package/dist/umd/supabase.js"
+          test -s "$sdk"
+          cp "$sdk" vendor/supabase-js.js
+          license=$(find "$tmp/package" -maxdepth 1 -iname 'license*' -type f | head -1)
+          test -n "$license"
+          cp "$license" vendor/supabase-js.LICENSE
+          VERSION="$version" INTEGRITY="$(npm view "@supabase/supabase-js@$version" dist.integrity --registry=https://registry.npmjs.org)" node -e 'const fs=require("fs"),crypto=require("crypto");const data=fs.readFileSync("vendor/supabase-js.js");fs.writeFileSync("vendor/supabase-js.version.json",JSON.stringify({package:"@supabase/supabase-js",version:process.env.VERSION,npmIntegrity:process.env.INTEGRITY,sha256:crypto.createHash("sha256").update(data).digest("hex"),source:"Official npm browser bundle: dist/umd/supabase.js"},null,2)+"\n");'
+          cat vendor/supabase-js.version.json
+          wc -c vendor/supabase-js.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium webkit
+      - name: Verify mobile startup without CDN and simulate a failed SDK download
+        run: |
+          cat > /tmp/test_mobile.py <<'PY'
+          import asyncio,json,time
+          from playwright.async_api import async_playwright
+          BASE='http://127.0.0.1:8765/'
+          async def probe(p,engine,device,scenario):
+              browser=await getattr(p,engine).launch()
+              opts=p.devices[device].copy() if device else {'viewport':{'width':1366,'height':768}}
+              ctx=await browser.new_context(**opts)
+              page=await ctx.new_page()
+              errors=[]; externals=[]; rpc=[]; auth=[]
+              page.on('pageerror',lambda e: errors.append(str(e)))
+              async def handler(route):
+                  u=route.request.url
+                  if u.startswith(BASE):
+                      if scenario=='failed_sdk' and '/vendor/supabase-js.js' in u:
+                          await route.abort()
+                      else: await route.continue_()
+                      return
+                  if '.supabase.co/' not in u:
+                      externals.append(u.split('?')[0])
+                      await route.abort()
+                      return
+                  headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS'}
+                  if route.request.method=='OPTIONS':
+                      await route.fulfill(status=204,headers=headers)
+                      return
+                  if '/rest/v1/rpc/' in u:
+                      name=u.split('/rpc/')[1].split('?')[0]
+                      rpc.append(name)
+                      if name=='get_public_event':
+                          data={'event':{'team_name':'Équipe test','type':'match','title':'Match test','event_date':'2027-01-03','start_time':'14:00:00','location':'Stade test'},'players':[{'id':'p1','name':'Joueur test'}]}
+                      else: data=None
+                      await route.fulfill(status=200,headers=headers,content_type='application/json',body=json.dumps(data))
+                      return
+                  if '/auth/v1/token' in u:
+                      auth.append('login')
+                      await route.fulfill(status=400,headers=headers,content_type='application/json',body=json.dumps({'code':'invalid_credentials','message':'Invalid login credentials','error_description':'Invalid login credentials'}))
+                      return
+                  await route.fulfill(status=200,headers=headers,content_type='application/json',body='[]')
+              await page.route('**/*',handler)
+              start=time.monotonic()
+              await page.goto(BASE+('?event=test-token' if scenario=='public' else ''),wait_until='domcontentloaded',timeout=20000)
+              if scenario=='failed_sdk':
+                  await page.locator('#bootHelp').wait_for(state='visible',timeout=15000)
+                  assert await page.locator('#bootRetry').is_visible()
+                  assert not await page.locator('#bootSpinner').is_visible()
+                  assert 'FlemiCoach' in await page.locator('#bootMessage').inner_text() or 'chargement' in await page.locator('#bootMessage').inner_text()
+              elif scenario=='public':
+                  await page.locator('#publicContent').wait_for(state='visible',timeout=15000)
+                  assert 'Match test' in await page.locator('#publicTitle').inner_text()
+                  assert await page.locator('#publicCallups li').count()==1
+                  await page.locator('#publicPlayer').select_option('p1')
+                  await page.locator('[name=publicStatus][value=ABSENT]').check()
+                  await page.locator('#publicAbsenceReason').select_option('MALADIE')
+                  await page.locator('#publicForm button[type=submit]').click()
+                  await page.wait_for_timeout(500)
+                  assert 'Réponse enregistrée' in await page.locator('#publicFeedback').inner_text()
+                  assert rpc.count('get_public_event')==1 and rpc.count('submit_public_attendance')==1
+                  assert not errors,errors
+              else:
+                  await page.locator('#authScreen').wait_for(state='visible',timeout=15000)
+                  assert await page.evaluate("typeof window.supabase.createClient")=='function'
+                  assert not await page.locator('#boot').is_visible()
+                  await page.locator('[data-auth-tab="login"]').click()
+                  await page.locator('#loginEmail').fill('test@example.invalid')
+                  await page.locator('#loginPassword').fill('not-a-real-password')
+                  await page.locator('#loginForm button[type=submit]').click()
+                  await page.wait_for_timeout(500)
+                  assert auth==['login'],auth
+                  assert 'Invalid login credentials' in await page.locator('#authFeedback').inner_text()
+                  assert not errors,errors
+              assert not externals,externals
+              print('MOBILE_TEST '+json.dumps({'engine':engine,'device':device or 'desktop','scenario':scenario,'passed':True,'seconds':round(time.monotonic()-start,2),'external_requests':externals,'rpc':rpc,'auth':auth},ensure_ascii=False),flush=True)
+              await browser.close()
+          async def main():
+              async with async_playwright() as p:
+                  for e,d,s in [('webkit','iPhone 13','guest'),('chromium','Pixel 7','guest'),('chromium',None,'guest'),('webkit','iPhone 13','public'),('chromium','Pixel 7','public'),('webkit','iPhone 13','failed_sdk')]:
+                      await probe(p,e,d,s)
+          asyncio.run(main())
+          PY
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/flemi-http.log 2>&1 &
+          python /tmp/test_mobile.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-local-sdk
+          path: vendor/supabase-js.*
+          if-no-files-found: error
+  commit-verified-sdk:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-local-sdk
+          path: vendor
+      - name: Verify hash and commit only the tested vendor files to the fix branch
+        run: |
+          set -euo pipefail
+          node -e 'const fs=require("fs"),crypto=require("crypto"),meta=require("./vendor/supabase-js.version.json");if(crypto.createHash("sha256").update(fs.readFileSync("vendor/supabase-js.js")).digest("hex")!==meta.sha256)throw Error("SDK checksum mismatch");'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/supabase-js.js vendor/supabase-js.LICENSE vendor/supabase-js.version.json
+          git commit -m "Vendor verified official Supabase browser SDK"
+          git push origin HEAD:refs/heads/fix-mobile-startup
