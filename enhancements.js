@@ -266,22 +266,13 @@ $('confirmImport')?.addEventListener('click',async ev=>{
   pdfPlayers=null;$('importPreview').classList.add('hidden');st.textContent=`Import terminé : ${add} ajouté(s), ${upd} mis à jour.`;setTimeout(()=>location.reload(),500);
 },true);
 
-async function publicList(){
-  const token=new URLSearchParams(location.search).get('event');
-  if(!token||!$('publicContent')||$('publicCallups'))return;
-  const{data}=await supabase.rpc('get_public_event',{p_token:token});
-  if(data?.event?.type!=='match')return;
-  $('publicTitle').textContent=`Convocation · ${data.event.title}`;
-  $('publicForm').insertAdjacentHTML('beforebegin',`<div id="publicCallups" class="top-gap"><h3>Liste des convoqués</h3><ul>${(data.players||[]).map(p=>`<li>${esc(p.name)}</li>`).join('')}</ul><p class="muted small">Sélectionnez votre enfant puis confirmez sa présence ou son absence.</p></div>`);
-}
-
 async function refresh(){
-  wireCancel();wireDelete();wireShareInterception();patchLicenses();publicList();
+  wireCancel();wireDelete();wireShareInterception();patchLicenses();
   if($('calendar')?.classList.contains('active-view'))await renderMatchActions();
 }
 
 $('teamSelect')?.addEventListener('change',()=>setTimeout(()=>{renderMatchActions();patchLicenses();},150));
 document.querySelector('[data-view="calendar"]')?.addEventListener('click',()=>setTimeout(renderMatchActions,150));
-const obs=new MutationObserver(()=>{wireCancel();wireDelete();wireShareInterception();publicList();});
+const obs=new MutationObserver(()=>{wireCancel();wireDelete();wireShareInterception();});
 obs.observe(document.body,{subtree:true,childList:true});
 setTimeout(refresh,300);setTimeout(refresh,1200);
