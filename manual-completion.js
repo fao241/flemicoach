@@ -36,7 +36,10 @@ async function finish(id){
 }
 function button(id){return `<button type="button" class="btn primary small-btn manual-finish" data-finish-id="${id}">✓ Terminer</button>`}
 function bind(root=document){root.querySelectorAll('.manual-finish').forEach(b=>{if(b.dataset.bound)return;b.dataset.bound='1';b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();finish(b.dataset.finishId)})})}
+let syncing=false;
 async function sync(){
+ if(syncing||document.hidden||$('app')?.classList.contains('hidden')||!teamId())return;
+ syncing=true;try{
  const es=await events(), now=new Date(), upcoming=es.filter(e=>open(e)&&dateTime(e)>=now), done=es.filter(e=>e.completed);
  document.querySelectorAll('[data-event-id]').forEach(card=>{const e=es.find(x=>x.id===card.dataset.eventId);if(e?.completed)card.style.display='none'});
  const cal=document.getElementById('calendarLifecycle');
@@ -47,6 +50,7 @@ async function sync(){
  }
  const actions=document.getElementById('matchActions');if(actions){actions.querySelectorAll('[data-event-id]').forEach(card=>{const e=upcoming.find(x=>x.id===card.dataset.eventId);if(e&&!card.querySelector('.manual-finish'))card.insertAdjacentHTML('beforeend',button(e.id))})}
  bind();
+ }finally{syncing=false}
 }
 function enhanceLanding(){
  const shell=document.querySelector('#authScreen .landing-shell'),grid=shell?.querySelector('.landing-grid');if(!shell||!grid||document.getElementById('landingStory'))return;
@@ -54,4 +58,4 @@ function enhanceLanding(){
  const s=document.createElement('section');s.id='landingStory';s.innerHTML=`<div class="story-intro"><h2>Tu connais le problème.</h2><p class="muted">Tu prépares une séance pour 16 joueurs. À quelques heures de l'entraînement, tu ne sais toujours pas combien seront vraiment là.</p></div><div class="story-grid"><article class="story-card"><h3>💬 Fini les « présent ? absent ? »</h3><p>Les réponses dispersées dans WhatsApp, ceux qui ne répondent pas et les relances à répétition : FlemiCoach centralise les disponibilités du groupe au même endroit.</p></article><article class="story-card"><h3>⚽ Prépare avec le bon effectif</h3><p>Tu sais combien de joueurs seront là avant la séance et tu peux adapter tes groupes, tes ateliers et tes oppositions au véritable effectif.</p></article></div><div class="story-season"><h2>Savoir qui vient, c'est bien. Comprendre ton groupe, c'est mieux.</h2><p>Présences réelles, taux de réponse, fiabilité et évolution de l'assiduité : FlemiCoach construit progressivement une vision utile de ton groupe sur toute la saison.</p><p class="story-punch">Avant la séance, tu sais qui vient. Après la séance, tu sais qui était là. Sur la saison, tu comprends ton groupe.</p></div><div class="story-grid"><article class="story-card"><h3>📊 Un vrai suivi dans le temps</h3><ul class="story-list"><li>Présences et absences réelles</li><li>Taux de réponse par joueur</li><li>Fiabilité entre réponse et présence réelle</li><li>Vision de l'assiduité sur la saison</li></ul></article><article class="story-card"><h3>📱 Plus simple aussi pour le groupe</h3><p>Aucune application à installer et aucun compte à créer. Les joueurs ou les familles ouvrent le lien et répondent simplement <strong>Présent</strong> ou <strong>Absent</strong>.</p></article></div>`;grid.insertAdjacentElement('afterend',s)
 }
 enhanceLanding();
-document.addEventListener('click',e=>{const tab=e.target.closest?.('[data-tab]');if(tab&&['calendar','dashboard','home'].includes(tab.dataset.tab))setTimeout(sync,180)});document.getElementById('teamSelect')?.addEventListener('change',()=>setTimeout(sync,450));new MutationObserver(()=>{if(document.getElementById('app')&&!document.getElementById('app').classList.contains('hidden'))sync()}).observe(document.body,{subtree:true,childList:true});window.addEventListener('focus',sync);setInterval(sync,2500);sync();
+document.addEventListener('click',e=>{const tab=e.target.closest?.('[data-tab]');if(tab&&['calendar','dashboard','home'].includes(tab.dataset.tab))setTimeout(sync,180)});document.getElementById('teamSelect')?.addEventListener('change',()=>setTimeout(sync,450));window.addEventListener('focus',sync);setInterval(sync,60000);document.addEventListener('click',e=>{if(e.target.closest?.('[data-view], [data-menu-view]'))setTimeout(sync,350)});setTimeout(sync,1000);
