@@ -2,7 +2,6 @@ import { supabase } from './supabase.js';
 
 const $ = id => document.getElementById(id);
 const teamId = () => $('teamSelect')?.value || null;
-let selectedPlayerId = null;
 let eventSaving = false;
 
 function addStyles(){
@@ -129,21 +128,18 @@ function wireEventCreationFix(){
   $('addEventBtn')?.addEventListener('click',()=>setTimeout(()=>{syncEventTitleRequirement();const f=eventFeedback();if(f){f.textContent='';f.className='event-dialog-feedback';}},0));
 }
 
-async function annotatePlayerRows(){
-  const list=$('playersList');if(!list||!teamId())return;const{data,error}=await supabase.from('players').select('id,name').eq('team_id',teamId()).eq('active',true).order('name');if(error||!data)return;
-  [...list.querySelectorAll('.list-button')].forEach((row,index)=>{const player=data[index];if(!player)return;row.dataset.playerId=player.id;if(row.dataset.deleteWire)return;row.dataset.deleteWire='1';row.addEventListener('click',()=>{selectedPlayerId=player.id;setTimeout(addDeletePlayerButton,0);});});
-}
 function addDeletePlayerButton(){
-  const detail=$('playerDetail');if(!detail||detail.classList.contains('hidden'))return;let btn=$('deleteCurrentPlayer');if(!btn){btn=document.createElement('button');btn.id='deleteCurrentPlayer';btn.type='button';btn.className='btn danger full delete-player-btn';btn.textContent='Supprimer ce joueur';detail.appendChild(btn);btn.addEventListener('click',deleteSelectedPlayer);}btn.style.display=selectedPlayerId?'':'none';
+  const detail=$('playerDetail');if(!detail||detail.classList.contains('hidden'))return;let btn=$('deleteCurrentPlayer');if(!btn){btn=document.createElement('button');btn.id='deleteCurrentPlayer';btn.type='button';btn.className='btn danger full delete-player-btn';btn.textContent='Supprimer ce joueur';detail.appendChild(btn);btn.addEventListener('click',deleteSelectedPlayer);}btn.style.display=detail.dataset.playerId?'':'none';
 }
 async function deleteSelectedPlayer(){
-  if(!selectedPlayerId)return;const name=$('detailName')?.textContent?.trim()||'ce joueur';if(!confirm(`Supprimer « ${name} » de l’équipe ?\n\nSes réponses et présences associées seront également supprimées.`))return;
-  const btn=$('deleteCurrentPlayer');btn.disabled=true;btn.textContent='Suppression…';const{error}=await supabase.from('players').delete().eq('id',selectedPlayerId).eq('team_id',teamId());if(error){btn.disabled=false;btn.textContent='Supprimer ce joueur';return alert(`Suppression impossible : ${error.message}`);}selectedPlayerId=null;$('playerDetail')?.classList.add('hidden');location.reload();
+  const detail=$('playerDetail'),selectedPlayerId=detail?.dataset.playerId,selectedTeamId=detail?.dataset.teamId;if(!selectedPlayerId||!selectedTeamId||selectedTeamId!==teamId()||detail.classList.contains('hidden'))return;const name=$('detailName')?.textContent?.trim()||'ce joueur';if(!confirm(`Supprimer « ${name} » de l’équipe ?\n\nSes réponses et présences associées seront également supprimées.`))return;
+  const btn=$('deleteCurrentPlayer');btn.disabled=true;btn.textContent='Suppression…';const{error}=await supabase.from('players').delete().eq('id',selectedPlayerId).eq('team_id',selectedTeamId);if(error){btn.disabled=false;btn.textContent='Supprimer ce joueur';return alert(`Suppression impossible : ${error.message}`);}$('playerDetail')?.classList.add('hidden');location.reload();
 }
 function boot(){
-  addStyles();addFeedbackTab();reliabilityInfo();annotatePlayerRows();addModalCloseButtons();wireEventCreationFix();
+  addStyles();addFeedbackTab();reliabilityInfo();addModalCloseButtons();wireEventCreationFix();
   document.addEventListener('click',e=>{if(!e.target.closest('.reliability-help')&&!e.target.closest('#reliabilityPopover'))hideReliabilityPopover();});window.addEventListener('resize',hideReliabilityPopover);
-  const observer=new MutationObserver(()=>{reliabilityInfo();annotatePlayerRows();addDeletePlayerButton();addModalCloseButtons();addFeedbackTab();wireEventCreationFix();});observer.observe(document.body,{childList:true,subtree:true});
-  $('teamSelect')?.addEventListener('change',()=>setTimeout(annotatePlayerRows,300));
+  $('playersList')?.addEventListener('click',()=>setTimeout(addDeletePlayerButton,0));
+  const observer=new MutationObserver(()=>{reliabilityInfo();addDeletePlayerButton();addModalCloseButtons();addFeedbackTab();wireEventCreationFix();});observer.observe(document.body,{childList:true,subtree:true});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+
